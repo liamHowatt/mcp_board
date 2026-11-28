@@ -11,7 +11,8 @@ extern DAC_HandleTypeDef hdac1;
 
 extern TIM_HandleTypeDef htim16;
 
-volatile uint8_t volume_shift;
+// don't blow out users' eardrums
+volatile uint8_t volume_shift = 5;
 
 static uint16_t i2s_word;
 
@@ -126,6 +127,7 @@ void app_main(void) {
 
 
     HAL_DAC_Start(&hdac1, DAC_CHANNEL_1);
+    HAL_DAC_Start(&hdac1, DAC_CHANNEL_2);
 
     HAL_I2S_Receive_IT(&hi2s1, &i2s_word, 1);
 

@@ -7,6 +7,7 @@
 #define SPI1_BASE             (APBPERIPH_BASE + 0x00013000UL)
 #define SPI_SR                (0x08UL)
 #define I2S_FRE_BIT           8
+#define I2S_CHSIDE_BIT        2
 #define SPI_DR                (0x0CUL)
 
 
@@ -36,21 +37,34 @@ SPI1_IRQHandler:
   // to 1 and deal with it. Otherwise, happy
   // case: set the DAC to the received sample
   // and return.
-  lsls  r0, 31 - I2S_FRE_BIT // test frame error bit
+  lsls  r3, r0, 31 - I2S_FRE_BIT // test frame error bit
   bmi   1f // branch if sign bit set (frame error bit is in sign bit position)
-
-  ldr   r2, =DAC1_BASE
 
   // Convert from signed PCM to unsigned PCM
   movs  r3, 1
   lsls  r3, 15     /* 32768 */
   eors  r1, r3
 
+  // If the CHSIDE bit is set, it means this
+  // sample is for the right channel.
+  lsls  r0, 31 - I2S_CHSIDE_BIT
+  ldr   r0, =left_sample
+  bmi   2f
+  // it's the left channel.
+  strh  r1, [r0] // stash the sample
+  bx    lr // and return.
+2:
+  // it's the right channel.
+  ldrh  r3, [r0] // get the saved left sample
+  adds  r1, r3 // add left and right together
+  lsrs  r1, 1 // average
+
   // reduce volume
   ldr   r3, =volume_shift
   ldrb  r3, [r3]
   lsrs  r1, r3
 
+  ldr   r2, =DAC1_BASE
   str   r1, [r2, DAC_DHR12L1] // set DAC value
 
   bx    lr     // return
@@ -62,3 +76,7 @@ SPI1_IRQHandler:
   bx    r0
 
 .size SPI1_IRQHandler, .-SPI1_IRQHandler
+
+.bss
+.balign 2
+left_sample: .space 2
