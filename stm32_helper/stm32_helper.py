@@ -7,6 +7,7 @@ import shutil
 import sys
 import json
 from itertools import chain
+import re
 
 def parse_args():
     parser = argparse.ArgumentParser(
@@ -54,6 +55,7 @@ def main():
     assert CUBE_DIR in os.listdir(), f"Must be invoked in a directory that contains a {CUBE_DIR} directory"
 
     if args.action == "post_cube":
+        cfg = get_cfg()
 
         main_c_path = os.path.join(CUBE_DIR, "Src", "main.c")
         app_h_include = "#include \"app.h\""
@@ -89,11 +91,11 @@ def main():
         # bug where CubeMX dosen't generate the m0plus flag for STM32C series MCUs
         m0flag = "CPU = -mcpu=cortex-m0plus\n"
         cpu_comment = "# cpu\n"
-        if m0flag not in makefile:
+        is_m0 = None is not re.match(r"stm32.0", cfg["pyocd_target"], re.IGNORECASE)
+        if is_m0 and m0flag not in makefile:
             assert makefile.count(cpu_comment) == 1
             makefile = makefile.replace(cpu_comment, cpu_comment + m0flag)
 
-        cfg = get_cfg()
         imports = cfg.get("imports", ())
         imports_contents = [os.listdir(lib) for lib in imports]
         single_source_file_imports = cfg.get("single_source_file_imports", ())

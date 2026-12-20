@@ -49,11 +49,7 @@ SPI1_IRQHandler:
   // sample is for the right channel.
   lsls  r0, 31 - I2S_CHSIDE_BIT
   ldr   r0, =left_sample
-  bmi   2f
-  // it's the left channel.
-  strh  r1, [r0] // stash the sample
-  bx    lr // and return.
-2:
+  bpl   2f
   // it's the right channel.
   ldrh  r3, [r0] // get the saved left sample
   adds  r1, r3 // add left and right together
@@ -74,6 +70,11 @@ SPI1_IRQHandler:
   // tail call
   ldr   r0, =handle_framing_error
   bx    r0
+
+2: // it's the left channel.
+
+  strh  r1, [r0] // stash the sample
+  bx    lr // and return.
 
 .size SPI1_IRQHandler, .-SPI1_IRQHandler
 

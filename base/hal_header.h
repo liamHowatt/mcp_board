@@ -1,2 +1,2 @@
 #pragma once
-#include "stm32g0xx_hal.h"
+#include "stm32h5xx_hal.h"

@@ -7,7 +7,7 @@
         "../mcp_modnet/mcp_modnet_server.c"
     ],
     "project_name": "stm32cubemx",
-    "pyocd_target": "stm32g070cbtx",
+    "pyocd_target": "stm32h563vgtx",
     "pyocd_args": [
     ]
 }

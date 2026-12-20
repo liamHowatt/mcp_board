@@ -16,5 +16,7 @@ extern char logln_buf[256];
 #define LOGLN(format, ...)
 #endif
 
+#define FPGA_SPI hspi4
+extern SPI_HandleTypeDef FPGA_SPI;
 #define INTERRUPTER_TIMER htim3
 extern TIM_HandleTypeDef INTERRUPTER_TIMER;

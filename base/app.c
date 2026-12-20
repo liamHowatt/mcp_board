@@ -11,8 +11,11 @@ char logln_buf[256];
 #include <stdbool.h>
 #include "../mcp_assert.h"
 
-#define CRESET_B GPIOF, GPIO_PIN_0
-#define CDONE    GPIOC, GPIO_PIN_15
+#include "crosspoint_bin.h"
+
+#define CRESET_B GPIOA, GPIO_PIN_4
+#define CDONE    GPIOC, GPIO_PIN_5
+#define SPI_SS   GPIOE, GPIO_PIN_11
 
 #define SOCKET_COUNT 12
 #define BUF_SIZE     192
@@ -38,51 +41,61 @@ typedef struct {GPIO_TypeDef *port; uint16_t pin;} pin_t;
 
 static const pin_t pins[SOCKET_COUNT][2] = {
     {
-        {GPIOC, GPIO_PIN_7}, // FAHX
-        {GPIOC, GPIO_PIN_6} // FAHY
+        {GPIOC, GPIO_PIN_4}, // FAHX
+        {GPIOB, GPIO_PIN_10} // FAHY
     },{
-        {GPIOA, GPIO_PIN_11}, // FBHX
-        {GPIOA, GPIO_PIN_10} // FBHY
+        {GPIOA, GPIO_PIN_7}, // FBHX
+        {GPIOA, GPIO_PIN_6} // FBHY
     },{
-        {GPIOB, GPIO_PIN_6}, // FCHX
-        {GPIOB, GPIO_PIN_5} // FCHY
+        {GPIOB, GPIO_PIN_12}, // FCHX
+        {GPIOB, GPIO_PIN_13} // FCHY
     },{
-        {GPIOD, GPIO_PIN_2}, // FDHX
-        {GPIOD, GPIO_PIN_3} // FDHY
+        {GPIOA, GPIO_PIN_0}, // FDHX
+        {GPIOA, GPIO_PIN_1} // FDHY
     },{
-        {GPIOB, GPIO_PIN_8}, // FEHX
-        {GPIOB, GPIO_PIN_7} // FEHY
+        {GPIOC, GPIO_PIN_6}, // FEHX
+        {GPIOC, GPIO_PIN_7} // FEHY
     },{
-        {GPIOB, GPIO_PIN_1}, // FFHX
-        {GPIOB, GPIO_PIN_0} // FFHY
+        {GPIOE, GPIO_PIN_0}, // FFHX
+        {GPIOE, GPIO_PIN_2} // FFHY
     },{
-        {GPIOA, GPIO_PIN_12}, // BAHX
-        {GPIOA, GPIO_PIN_15} // BAHY
+        {GPIOE, GPIO_PIN_8}, // BAHX
+        {GPIOE, GPIO_PIN_7} // BAHY
     },{
-        {GPIOB, GPIO_PIN_15}, // BBHX
-        {GPIOA, GPIO_PIN_9} // BBHY
+        {GPIOE, GPIO_PIN_10}, // BBHX
+        {GPIOE, GPIO_PIN_9} // BBHY
     },{
-        {GPIOD, GPIO_PIN_0}, // BCHX
-        {GPIOD, GPIO_PIN_1} // BCHY
+        {GPIOA, GPIO_PIN_2}, // BCHX
+        {GPIOA, GPIO_PIN_3} // BCHY
     },{
-        {GPIOB, GPIO_PIN_3}, // BDHX
-        {GPIOB, GPIO_PIN_4} // BDHY
+        {GPIOB, GPIO_PIN_14}, // BDHX
+        {GPIOB, GPIO_PIN_15} // BDHY
     },{
-        {GPIOB, GPIO_PIN_2}, // BEHX
-        {GPIOB, GPIO_PIN_10} // BEHY
+        {GPIOA, GPIO_PIN_9}, // BEHX
+        {GPIOA, GPIO_PIN_10} // BEHY
     },{
-        {GPIOB, GPIO_PIN_9}, // BFHX
-        {GPIOC, GPIO_PIN_13}  // BFHY
+        {GPIOD, GPIO_PIN_14}, // BFHX
+        {GPIOD, GPIO_PIN_15} // BFHY
     }
 };
 
 static const pin_t xpoint_pins[3] = {
-    {GPIOB, GPIO_PIN_14},
-    {GPIOB, GPIO_PIN_12},
-    {GPIOB, GPIO_PIN_11}
+    [MMN_SRV_XPOINT_PIN_CLK]   = {GPIOB, GPIO_PIN_0},
+    [MMN_SRV_XPOINT_PIN_DAT]   = {GPIOB, GPIO_PIN_1},
+    [MMN_SRV_XPOINT_PIN_CLEAR] = {GPIOB, GPIO_PIN_2}
 };
 
 static stm32_srv_t g_srv;
+
+static void hal_spi_transmit_long(SPI_HandleTypeDef * hspi, const uint8_t * src, uint32_t len)
+{
+    while (len) {
+        uint16_t chunk = len < 0xfffeu ? len : 0xfffeu;
+        assert(HAL_OK == HAL_SPI_Transmit(hspi, (uint8_t *)src, chunk, HAL_MAX_DELAY));
+        src += chunk;
+        len -= chunk;
+    }
+}
 
 static uint32_t get_tick_ms(mmn_srv_t * srv)
 {
@@ -224,7 +237,16 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
 void app_main(void) {
     LOGLN("start base");
 
+    static const uint8_t thirteen_zeros[8];
+
+    HAL_GPIO_WritePin(CRESET_B, 0);
+    HAL_GPIO_WritePin(SPI_SS, 0);
+    // get the clock line high if it isn't already
+    assert(HAL_OK == HAL_SPI_Transmit(&hspi4, (uint8_t *)thirteen_zeros, 1, HAL_MAX_DELAY));
+    HAL_Delay(2);
     HAL_GPIO_WritePin(CRESET_B, 1);
+    HAL_Delay(3);
+    hal_spi_transmit_long(&FPGA_SPI, crosspoint_bin, sizeof(crosspoint_bin));
 
     static uint8_t aux_memory[MMN_SRV_AUX_MEMORY_SIZE(SOCKET_COUNT, BUF_SIZE)];
     static ctx_t ctxs[SOCKET_COUNT];
@@ -235,7 +257,13 @@ void app_main(void) {
         mmn_srv_member_init(&g_srv.srv, &g_srv.memb[i], i, &ctxs[i]);
     }
 
+    // some dummy cycles are needed
+    assert(HAL_OK == HAL_SPI_Transmit(&hspi4, (uint8_t *)thirteen_zeros, sizeof(thirteen_zeros), HAL_MAX_DELAY));
     while(!HAL_GPIO_ReadPin(CDONE));
+    HAL_Delay(2);
+    assert(HAL_OK == HAL_SPI_Transmit(&hspi4, (uint8_t *)thirteen_zeros, sizeof(thirteen_zeros), HAL_MAX_DELAY));
+    HAL_Delay(2);
+    HAL_GPIO_WritePin(SPI_SS, 1);
     HAL_Delay(2);
 
     LOGLN("starting timer");

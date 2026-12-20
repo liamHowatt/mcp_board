@@ -1,2 +1,3 @@
 stm32cubemx/*
 !stm32cubemx/stm32cubemx.ioc
+/crosspoint_bin.h
